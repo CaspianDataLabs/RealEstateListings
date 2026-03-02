@@ -1,0 +1,17 @@
+[project]
+name = "realestatelistings"
+version = "0.1.0"
+description = "Real estate listings scraper using Playwright and DuckDB"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "playwright>=1.58.0",
+    "duckdb>=0.9.0",
+    "beautifulsoup4>=4.12.0",
+    "requests>=2.31.0",
+    "rich>=14.3.3",
+    "click>=8.3.1",
+]
+
+[project.scripts]
+realestatelistings = "realestatelistings.cli:main"
