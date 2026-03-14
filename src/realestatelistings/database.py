@@ -42,8 +42,7 @@ CREATE TABLE IF NOT EXISTS price_history (
     id            INTEGER PRIMARY KEY,
     listing_id    VARCHAR NOT NULL,
     price         DOUBLE,
-    recorded_at   TIMESTAMP NOT NULL,
-    FOREIGN KEY (listing_id) REFERENCES listings(listing_id)
+    recorded_at   TIMESTAMP NOT NULL
 );
 
 CREATE SEQUENCE IF NOT EXISTS price_history_seq START 1;
@@ -81,15 +80,8 @@ class Database:
 
     def __init__(self, db_path: str | Path = "listings.duckdb") -> None:
         self.db_path = Path(db_path)
-        self._conn: Optional[duckdb.DuckDBPyConnection] = None
-        self._connect()
+        self._conn: duckdb.DuckDBPyConnection = duckdb.connect(str(self.db_path))
         self._init_schema()
-
-    # ── connection ────────────────────────────────────────────────────────────
-
-    def _connect(self) -> None:
-        self._conn = duckdb.connect(str(self.db_path))
-        logger.info("Connected to DuckDB at %s", self.db_path)
 
     def _init_schema(self) -> None:
         self._conn.execute(CREATE_TABLE_SQL)
@@ -124,6 +116,11 @@ class Database:
         old_price = existing[0]
         if old_price != listing.price:
             # Record price change before updating
+            # Need to delete price history first due to FK constraint in DuckDB
+            self._conn.execute(
+                "DELETE FROM price_history WHERE listing_id = ?",
+                [listing.listing_id],
+            )
             self._record_price_history(listing.listing_id, old_price)
             self._update(listing)
             return "updated"
@@ -152,10 +149,22 @@ class Database:
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             [
-                d["listing_id"], d["source"], d["url"], d["price"],
-                d["address"], d["city"], d["state"], d["zip_code"],
-                d["bedrooms"], d["bathrooms"], d["sqft"], d["property_type"],
-                d["listing_type"], d["description"], d["image_url"], d["scraped_at"],
+                d["listing_id"],
+                d["source"],
+                d["url"],
+                d["price"],
+                d["address"],
+                d["city"],
+                d["state"],
+                d["zip_code"],
+                d["bedrooms"],
+                d["bathrooms"],
+                d["sqft"],
+                d["property_type"],
+                d["listing_type"],
+                d["description"],
+                d["image_url"],
+                d["scraped_at"],
             ],
         )
 
@@ -177,15 +186,25 @@ class Database:
             WHERE listing_id  = ?
             """,
             [
-                d["price"], d["address"], d["bedrooms"], d["bathrooms"],
-                d["sqft"], d["property_type"], d["listing_type"],
-                d["description"], d["image_url"], d["scraped_at"],
+                d["price"],
+                d["address"],
+                d["bedrooms"],
+                d["bathrooms"],
+                d["sqft"],
+                d["property_type"],
+                d["listing_type"],
+                d["description"],
+                d["image_url"],
+                d["scraped_at"],
                 d["listing_id"],
             ],
         )
 
-    def _record_price_history(self, listing_id: str, old_price: Optional[float]) -> None:
+    def _record_price_history(
+        self, listing_id: str, old_price: Optional[float]
+    ) -> None:
         from datetime import datetime
+
         self._conn.execute(
             """
             INSERT INTO price_history (id, listing_id, price, recorded_at)
@@ -198,6 +217,7 @@ class Database:
 
     def log_scrape_start(self, source: str) -> int:
         from datetime import datetime
+
         row = self._conn.execute(
             """
             INSERT INTO scrape_log (id, source, started_at)
@@ -207,10 +227,14 @@ class Database:
             [source, datetime.utcnow().isoformat()],
         ).fetchone()
         self._conn.commit()
+        assert row is not None, "Expected a row from INSERT...RETURNING"
         return row[0]
 
-    def log_scrape_finish(self, log_id: int, counts: dict, status: str = "success") -> None:
+    def log_scrape_finish(
+        self, log_id: int, counts: dict, status: str = "success"
+    ) -> None:
         from datetime import datetime
+
         self._conn.execute(
             """
             UPDATE scrape_log SET
@@ -243,7 +267,9 @@ class Database:
         return self._conn.execute(sql).df()
 
     def count(self) -> int:
-        return self._conn.execute("SELECT COUNT(*) FROM listings").fetchone()[0]
+        row = self._conn.execute("SELECT COUNT(*) FROM listings").fetchone()
+        assert row is not None
+        return row[0]
 
     def close(self) -> None:
         if self._conn:

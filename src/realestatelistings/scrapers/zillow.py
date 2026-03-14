@@ -19,7 +19,6 @@ import json
 import logging
 import re
 from typing import Iterator, Optional
-from urllib.parse import urlencode
 
 from bs4 import BeautifulSoup
 
@@ -35,6 +34,7 @@ class ZillowScraper(BaseScraper):
     """Scrapes for-sale and for-rent listings from Zillow."""
 
     source = "zillow"
+    use_playwright = True
 
     # US metros to search (city, state pairs)
     DEFAULT_MARKETS = [
@@ -50,7 +50,9 @@ class ZillowScraper(BaseScraper):
         ("San Jose", "CA"),
     ]
 
-    def __init__(self, markets: Optional[list] = None, listing_type: str = "for_sale", **kwargs):
+    def __init__(
+        self, markets: Optional[list] = None, listing_type: str = "for_sale", **kwargs
+    ):
         super().__init__(**kwargs)
         self.markets = markets or self.DEFAULT_MARKETS
         self.listing_type = listing_type
@@ -70,12 +72,16 @@ class ZillowScraper(BaseScraper):
         for page in range(1, self.max_pages + 1):
             url = f"{search_url}{page}_p/" if page > 1 else search_url
             try:
-                resp = self._get(url)
+                if self._use_playwright:
+                    html = self._get_playwright(url)
+                else:
+                    resp = self._get(url)
+                    html = resp.text
             except Exception as exc:
                 logger.warning("[zillow] Failed page %d for %s: %s", page, city, exc)
                 break
 
-            listings = list(self._parse_page(resp.text, city, state))
+            listings = list(self._parse_page(html, city, state))
             if not listings:
                 logger.debug("[zillow] No more results for %s at page %d", city, page)
                 break
@@ -96,7 +102,9 @@ class ZillowScraper(BaseScraper):
         for script in soup.find_all("script", type="text/javascript"):
             text = script.string or ""
             if '"zpid"' in text:
-                match = re.search(r'"listResults"\s*:\s*(\[.*?\])\s*[,}]', text, re.DOTALL)
+                match = re.search(
+                    r'"listResults"\s*:\s*(\[.*?\])\s*[,}]', text, re.DOTALL
+                )
                 if match:
                     try:
                         results = json.loads(match.group(1))
@@ -107,7 +115,9 @@ class ZillowScraper(BaseScraper):
 
         logger.debug("[zillow] Could not extract JSON data from page (city=%s)", city)
 
-    def _parse_next_data(self, json_str: str, city: str, state: str) -> Iterator[Listing]:
+    def _parse_next_data(
+        self, json_str: str, city: str, state: str
+    ) -> Iterator[Listing]:
         try:
             data = json.loads(json_str)
         except json.JSONDecodeError:
@@ -115,10 +125,22 @@ class ZillowScraper(BaseScraper):
 
         # Path varies by page layout; try common paths
         search_paths = [
-            ["props", "pageProps", "searchPageState", "cat1", "searchResults",
-             "listResults"],
-            ["props", "pageProps", "initialReduxState", "queryClient", "search",
-             "listResults"],
+            [
+                "props",
+                "pageProps",
+                "searchPageState",
+                "cat1",
+                "searchResults",
+                "listResults",
+            ],
+            [
+                "props",
+                "pageProps",
+                "initialReduxState",
+                "queryClient",
+                "search",
+                "listResults",
+            ],
         ]
         results = None
         for path in search_paths:
@@ -134,7 +156,9 @@ class ZillowScraper(BaseScraper):
         if results:
             yield from self._parse_result_list(results, city, state)
 
-    def _parse_result_list(self, results: list, city: str, state: str) -> Iterator[Listing]:
+    def _parse_result_list(
+        self, results: list, city: str, state: str
+    ) -> Iterator[Listing]:
         for item in results:
             if not isinstance(item, dict):
                 continue

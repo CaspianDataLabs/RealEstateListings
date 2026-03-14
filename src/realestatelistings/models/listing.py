@@ -29,7 +29,7 @@ class Listing:
     bathrooms: Optional[float] = None
     sqft: Optional[float] = None
     property_type: Optional[str] = None  # house, condo, apartment, land, …
-    listing_type: Optional[str] = None   # for_sale, for_rent
+    listing_type: Optional[str] = None  # for_sale, for_rent
     description: Optional[str] = None
     image_url: Optional[str] = None
 

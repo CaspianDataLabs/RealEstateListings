@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from typing import Iterator, Optional
 
 from bs4 import BeautifulSoup
@@ -23,19 +22,56 @@ BASE_URL = "https://www.realtor.com"
 
 # Realtor.com state code → slug mapping (a subset)
 STATE_SLUGS = {
-    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas",
-    "CA": "California", "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware",
-    "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho",
-    "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas",
-    "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
-    "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi",
-    "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
-    "NH": "New_Hampshire", "NJ": "New_Jersey", "NM": "New_Mexico", "NY": "New_York",
-    "NC": "North_Carolina", "ND": "North_Dakota", "OH": "Ohio", "OK": "Oklahoma",
-    "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode_Island", "SC": "South_Carolina",
-    "SD": "South_Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah",
-    "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West_Virginia",
-    "WI": "Wisconsin", "WY": "Wyoming",
+    "AL": "Alabama",
+    "AK": "Alaska",
+    "AZ": "Arizona",
+    "AR": "Arkansas",
+    "CA": "California",
+    "CO": "Colorado",
+    "CT": "Connecticut",
+    "DE": "Delaware",
+    "FL": "Florida",
+    "GA": "Georgia",
+    "HI": "Hawaii",
+    "ID": "Idaho",
+    "IL": "Illinois",
+    "IN": "Indiana",
+    "IA": "Iowa",
+    "KS": "Kansas",
+    "KY": "Kentucky",
+    "LA": "Louisiana",
+    "ME": "Maine",
+    "MD": "Maryland",
+    "MA": "Massachusetts",
+    "MI": "Michigan",
+    "MN": "Minnesota",
+    "MS": "Mississippi",
+    "MO": "Missouri",
+    "MT": "Montana",
+    "NE": "Nebraska",
+    "NV": "Nevada",
+    "NH": "New_Hampshire",
+    "NJ": "New_Jersey",
+    "NM": "New_Mexico",
+    "NY": "New_York",
+    "NC": "North_Carolina",
+    "ND": "North_Dakota",
+    "OH": "Ohio",
+    "OK": "Oklahoma",
+    "OR": "Oregon",
+    "PA": "Pennsylvania",
+    "RI": "Rhode_Island",
+    "SC": "South_Carolina",
+    "SD": "South_Dakota",
+    "TN": "Tennessee",
+    "TX": "Texas",
+    "UT": "Utah",
+    "VT": "Vermont",
+    "VA": "Virginia",
+    "WA": "Washington",
+    "WV": "West_Virginia",
+    "WI": "Wisconsin",
+    "WY": "Wyoming",
 }
 
 
@@ -43,6 +79,7 @@ class RealtorScraper(BaseScraper):
     """Scrapes for-sale listings from Realtor.com."""
 
     source = "realtor"
+    use_playwright = True
 
     DEFAULT_STATES = ["NY", "CA", "TX", "FL", "WA", "IL", "CO", "GA"]
 
@@ -58,16 +95,18 @@ class RealtorScraper(BaseScraper):
     def _scrape_state(self, state: str) -> Iterator[Listing]:
         state_name = STATE_SLUGS.get(state.upper(), state)
         for page in range(1, self.max_pages + 1):
-            url = (
-                f"{BASE_URL}/realestateandhomes-search/{state_name}/pg-{page}"
-            )
+            url = f"{BASE_URL}/realestateandhomes-search/{state_name}/pg-{page}"
             try:
-                resp = self._get(url)
+                if self._use_playwright:
+                    html = self._get_playwright(url)
+                else:
+                    resp = self._get(url)
+                    html = resp.text
             except Exception as exc:
                 logger.warning("[realtor] Failed page %d for %s: %s", page, state, exc)
                 break
 
-            listings = list(self._parse_page(resp.text, state))
+            listings = list(self._parse_page(html, state))
             if not listings:
                 break
             yield from listings
@@ -81,13 +120,10 @@ class RealtorScraper(BaseScraper):
             try:
                 data = json.loads(script.string)
                 props = data.get("props", {}).get("pageProps", {})
-                homes = (
-                    props.get("initialReduxState", {})
-                         .get("relatedHomes", {})
-                         .get("list", [])
-                    or props.get("searchResults", {})
-                            .get("home_search", {})
-                            .get("results", [])
+                homes = props.get("initialReduxState", {}).get("relatedHomes", {}).get(
+                    "list", []
+                ) or props.get("searchResults", {}).get("home_search", {}).get(
+                    "results", []
                 )
                 for home in homes:
                     try:
@@ -124,7 +160,11 @@ class RealtorScraper(BaseScraper):
         zip_code = self._clean(addr.get("postal_code"))
 
         listing_id = home.get("property_id") or home.get("listing_id", "")
-        url = f"{BASE_URL}/realestateandhomes-detail/{listing_id}" if listing_id else BASE_URL
+        url = (
+            f"{BASE_URL}/realestateandhomes-detail/{listing_id}"
+            if listing_id
+            else BASE_URL
+        )
 
         return Listing(
             url=url,

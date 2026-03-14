@@ -3,9 +3,8 @@ tests/test_database.py  –  Unit tests for Database and Listing.
 """
 
 import pytest
-from datetime import datetime
 
-from realestate_scraper import Database, Listing
+from realestatelistings import Database, Listing
 
 
 @pytest.fixture
@@ -59,8 +58,17 @@ class TestListing:
 
     def test_to_dict_has_all_keys(self):
         d = make_listing().to_dict()
-        for key in ("listing_id", "source", "url", "price", "address",
-                    "city", "state", "zip_code", "scraped_at"):
+        for key in (
+            "listing_id",
+            "source",
+            "url",
+            "price",
+            "address",
+            "city",
+            "state",
+            "zip_code",
+            "scraped_at",
+        ):
             assert key in d, f"Missing key: {key}"
 
 
@@ -114,7 +122,9 @@ class TestDatabase:
 
     def test_multiple_sources_independent(self, db):
         z = make_listing(source="zillow")
-        r = make_listing(source="redfin")   # same URL but different source → different ID
+        r = make_listing(
+            source="redfin"
+        )  # same URL but different source → different ID
         db.upsert_listing(z)
         db.upsert_listing(r)
         assert db.count() == 2

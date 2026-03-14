@@ -6,12 +6,30 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "playwright>=1.58.0",
+    "playwright-stealth>=1.0.6",
     "duckdb>=0.9.0",
     "beautifulsoup4>=4.12.0",
     "requests>=2.31.0",
     "rich>=14.3.3",
     "click>=8.3.1",
+    "pandas>=2.0.0",
+    "openpyxl>=3.1.0",
+    "lxml>=6.0.2",
+    "dash>=2.18.0",
+    "plotly>=5.24.0",
 ]
 
 [project.scripts]
 realestatelistings = "realestatelistings.cli:main"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.19.1",
+    "pytest>=9.0.2",
+    "ruff>=0.15.4",
+    "types-requests>=2.32.4.20260107",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"] # Or another build backend like hatchling or flit
+build-backend = "setuptools.build_meta:__legacy__" # Use the appropriate backend

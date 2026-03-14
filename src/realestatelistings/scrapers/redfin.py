@@ -20,16 +20,16 @@ BASE_URL = "https://www.redfin.com"
 
 # Redfin region IDs for major metros (type 6 = city)
 REDFIN_REGIONS = [
-    {"name": "New York",      "state": "NY", "region_id": "17426", "region_type": 6},
-    {"name": "Los Angeles",   "state": "CA", "region_id": "11203", "region_type": 6},
-    {"name": "Chicago",       "state": "IL", "region_id": "29470", "region_type": 6},
-    {"name": "Houston",       "state": "TX", "region_id": "15034", "region_type": 6},
-    {"name": "Phoenix",       "state": "AZ", "region_id": "14785", "region_type": 6},
-    {"name": "Philadelphia",  "state": "PA", "region_id": "16517", "region_type": 6},
-    {"name": "San Diego",     "state": "CA", "region_id": "11973", "region_type": 6},
-    {"name": "Dallas",        "state": "TX", "region_id": "29813", "region_type": 6},
-    {"name": "Seattle",       "state": "WA", "region_id": "16163", "region_type": 6},
-    {"name": "Denver",        "state": "CO", "region_id": "29266", "region_type": 6},
+    {"name": "New York", "state": "NY", "region_id": "17426", "region_type": 6},
+    {"name": "Los Angeles", "state": "CA", "region_id": "11203", "region_type": 6},
+    {"name": "Chicago", "state": "IL", "region_id": "29470", "region_type": 6},
+    {"name": "Houston", "state": "TX", "region_id": "15034", "region_type": 6},
+    {"name": "Phoenix", "state": "AZ", "region_id": "14785", "region_type": 6},
+    {"name": "Philadelphia", "state": "PA", "region_id": "16517", "region_type": 6},
+    {"name": "San Diego", "state": "CA", "region_id": "11973", "region_type": 6},
+    {"name": "Dallas", "state": "TX", "region_id": "29813", "region_type": 6},
+    {"name": "Seattle", "state": "WA", "region_id": "16163", "region_type": 6},
+    {"name": "Denver", "state": "CO", "region_id": "29266", "region_type": 6},
 ]
 
 # Redfin stingray API endpoint
@@ -73,8 +73,9 @@ class RedfinScraper(BaseScraper):
             try:
                 resp = self._get(url, headers={"Accept": "application/json"})
             except Exception as exc:
-                logger.warning("[redfin] Failed page %d for %s: %s",
-                               page, region["name"], exc)
+                logger.warning(
+                    "[redfin] Failed page %d for %s: %s", page, region["name"], exc
+                )
                 break
 
             # Redfin prefixes their JSON with "{}&&" to prevent XSSI
@@ -88,17 +89,14 @@ class RedfinScraper(BaseScraper):
                 logger.warning("[redfin] JSON decode error for %s", region["name"])
                 break
 
-            homes = (
-                data.get("payload", {})
-                    .get("homes", [])
-                or data.get("payload", {})
-                       .get("recommendedHomeListing", {})
-                       .get("homes", [])
-            )
+            homes = data.get("payload", {}).get("homes", []) or data.get(
+                "payload", {}
+            ).get("recommendedHomeListing", {}).get("homes", [])
 
             if not homes:
-                logger.debug("[redfin] No homes in response for %s pg %d",
-                             region["name"], page)
+                logger.debug(
+                    "[redfin] No homes in response for %s pg %d", region["name"], page
+                )
                 break
 
             for home in homes:
@@ -111,9 +109,15 @@ class RedfinScraper(BaseScraper):
         url = BASE_URL + home.get("url", "")
         price_raw = home.get("price", {}).get("value") or home.get("listPrice")
         address_parts = home.get("streetLine", {})
-        street = address_parts.get("value", "") if isinstance(address_parts, dict) else str(address_parts)
+        street = (
+            address_parts.get("value", "")
+            if isinstance(address_parts, dict)
+            else str(address_parts)
+        )
         city_raw = home.get("cityStateZip", {})
-        city_str = city_raw.get("value", "") if isinstance(city_raw, dict) else str(city_raw)
+        city_str = (
+            city_raw.get("value", "") if isinstance(city_raw, dict) else str(city_raw)
+        )
 
         # city_str is usually "City, ST XXXXX"
         city = region["name"]
@@ -130,7 +134,11 @@ class RedfinScraper(BaseScraper):
         sqft_raw = home.get("sqFt", {})
         sqft = sqft_raw.get("value") if isinstance(sqft_raw, dict) else sqft_raw
 
-        prop_type = home.get("propertyType", "").lower().replace("_", " ") or None
+        prop_type_raw = home.get("propertyType")
+        if prop_type_raw is not None:
+            prop_type = str(prop_type_raw).lower().replace("_", " ")
+        else:
+            prop_type = None
 
         return Listing(
             url=url,

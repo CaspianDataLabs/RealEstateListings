@@ -11,7 +11,7 @@ from rich.console import Console
 from rich.table import Table
 
 from .database import Database
-from .scrapers import REGISTRY, BaseScraper
+from .scrapers import REGISTRY
 
 logger = logging.getLogger(__name__)
 console = Console()
@@ -156,6 +156,16 @@ class Scraper:
             table.add_row(*[str(v) for v in row.values])
         console.print(table)
 
+    def _print_summary(self, totals: dict) -> None:
+        """Print final summary of the scrape run."""
+        console.rule("[bold]Summary[/bold]")
+        console.print(
+            f"  [green]{totals['inserted']}[/green] inserted, "
+            f"[yellow]{totals['updated']}[/yellow] updated, "
+            f"[dim]{totals['skipped']}[/dim] skipped, "
+            f"[red]{totals['errors']}[/red] errors"
+        )
+
     # ── context manager ───────────────────────────────────────────────────────
 
     def __enter__(self):
@@ -166,6 +176,7 @@ class Scraper:
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
+
 
 def _merge(target: dict, source: dict) -> None:
     for k, v in source.items():
