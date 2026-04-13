@@ -27,7 +27,7 @@ dev = [
     "mypy>=1.19.1",
     "pytest>=9.0.2",
     "ruff>=0.15.4",
-    "types-requests>=2.32.4.20260107",
+    "types-requests>=2.33.0.20260408",
 ]
 
 [build-system]
